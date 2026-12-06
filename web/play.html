@@ -10,7 +10,7 @@
 <style>
 :root {
   --ink: #1a1c20; --raised: #25282d; --line: #343840; --text: #ece9e2; --dim: #a3a39d; --accent: #7fd1c4;
-  --pad: 8px; --bar: calc(54px + env(safe-area-inset-top, 0px));
+  --pad: 8px;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color-scheme: dark;
 }
@@ -19,28 +19,31 @@
 html, body { height: 100%; margin: 0; background: var(--ink); color: var(--text); overscroll-behavior: none; }
 #play { position: relative; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
 
-/* top bar */
-.deck-head { display: flex; align-items: center; gap: 8px; min-height: var(--bar);
-  padding: env(safe-area-inset-top, 0px) max(var(--pad), env(safe-area-inset-right, 0px)) 0 max(var(--pad), env(safe-area-inset-left, 0px)); }
-.who { flex: 1; min-width: 0; }
-#title { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#status { display: block; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* controls float in the empty margin beside the device, so the device can use the full height */
+.deck-head { position: absolute; z-index: 4; top: 0; left: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+  max-width: 26vw; padding: calc(8px + env(safe-area-inset-top, 0px)) 8px 0 max(8px, env(safe-area-inset-left, 0px)); pointer-events: none; }
+.deck-head > * { pointer-events: auto; }
+.who { order: 3; min-width: 0; }
+#title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); margin: 0; }
+#status { display: block; font-size: 11px; line-height: 1.35; color: var(--dim); overflow-wrap: anywhere; }
 button, select, .file { font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 0 14px; }
 button { cursor: pointer; }
 button:disabled { opacity: .5; }
 button:focus-visible, select:focus-visible, .file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
-.bar-btn { min-width: 44px; padding: 0 12px; }
+.bar-btn { min-width: 44px; padding: 0 12px; background: rgba(37, 40, 45, .85); }
+#fs { order: 1; }
+#menu { order: 2; }
 
-/* the device */
-.stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 var(--pad) var(--pad); }
+/* the device: as tall as the screen allows */
+.stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
 .stage canvas { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-  width: min(calc(100vw - 2 * var(--pad)), calc((100dvh - var(--bar) - 2 * var(--pad)) * var(--aspect, 1.6)));
+  width: min(calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)), calc(100dvh * var(--aspect, 1.6)));
   height: auto; aspect-ratio: var(--aspect, 1.6); }
 #start { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-height: 64px; padding: 0 44px;
   font-size: 20px; font-weight: 600; color: var(--ink); background: var(--accent); border: 0; border-radius: 32px; }
 
 /* speed warning */
-#perfwarn { position: absolute; z-index: 5; top: var(--bar); left: var(--pad); right: var(--pad); padding: 10px 12px;
+#perfwarn { position: absolute; z-index: 5; top: calc(8px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(92vw, 560px); padding: 10px 12px;
   background: var(--raised); border: 1px solid var(--accent); border-radius: 12px; font-size: 13px; }
 #perfwarn p { margin: 0 0 8px; }
 #perfwarn .acts { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -170,6 +173,16 @@ menu.addEventListener("click", () => setDrawer(drawer.hidden));
 scrim.addEventListener("click", () => setDrawer(false));
 $("close").addEventListener("click", () => setDrawer(false));
 addEventListener("keydown", (e) => { if (e.key === "Escape" && !drawer.hidden) setDrawer(false); });
+
+// The emulator can raise its slow-device warning during the first seconds, while it compiles. When the status line
+// shows it is keeping up (over 1.2x real time, load under 90%), take the warning down.
+const warn = $("perfwarn"), statusLine = $("status");
+const keepingUp = () => {
+  const speed = /([\d.]+)x real time/.exec(statusLine.textContent), load = /load (\d+)%/.exec(statusLine.textContent);
+  if (!warn.hidden && speed && load && Number(speed[1]) >= 1.2 && Number(load[1]) < 90) warn.hidden = true;
+};
+new MutationObserver(keepingUp).observe(statusLine, { childList: true, characterData: true, subtree: true });
+new MutationObserver(() => setTimeout(keepingUp, 4000)).observe(warn, { attributes: true, attributeFilter: ["hidden"] });
 
 // full screen, and sideways where the browser allows it
 $("fs").addEventListener("click", async () => {
