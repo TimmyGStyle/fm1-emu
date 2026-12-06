@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FM-1 Play</title>
+<meta name="theme-color" content="#1a1c20">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root {
+  --ink: #1a1c20; --raised: #25282d; --line: #343840; --text: #ece9e2; --dim: #a3a39d; --accent: #7fd1c4;
+  --pad: 8px; --bar: calc(54px + env(safe-area-inset-top, 0px));
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; background: var(--ink); color: var(--text); overscroll-behavior: none; }
+#play { position: relative; display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }
+
+/* top bar */
+.deck-head { display: flex; align-items: center; gap: 8px; min-height: var(--bar);
+  padding: env(safe-area-inset-top, 0px) max(var(--pad), env(safe-area-inset-right, 0px)) 0 max(var(--pad), env(safe-area-inset-left, 0px)); }
+.who { flex: 1; min-width: 0; }
+#title { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#status { display: block; font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button, select, .file { font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 0 14px; }
+button { cursor: pointer; }
+button:disabled { opacity: .5; }
+button:focus-visible, select:focus-visible, .file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar-btn { min-width: 44px; padding: 0 12px; }
+
+/* the device */
+.stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 var(--pad) var(--pad); }
+.stage canvas { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  width: min(calc(100vw - 2 * var(--pad)), calc((100dvh - var(--bar) - 2 * var(--pad)) * var(--aspect, 1.6)));
+  height: auto; aspect-ratio: var(--aspect, 1.6); }
+#start { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); min-height: 64px; padding: 0 44px;
+  font-size: 20px; font-weight: 600; color: var(--ink); background: var(--accent); border: 0; border-radius: 32px; }
+
+/* speed warning */
+#perfwarn { position: absolute; z-index: 5; top: var(--bar); left: var(--pad); right: var(--pad); padding: 10px 12px;
+  background: var(--raised); border: 1px solid var(--accent); border-radius: 12px; font-size: 13px; }
+#perfwarn p { margin: 0 0 8px; }
+#perfwarn .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* controls drawer */
+#scrim { position: absolute; inset: 0; z-index: 8; background: rgba(0, 0, 0, .55); }
+#drawer { position: absolute; z-index: 9; left: 0; right: 0; bottom: 0; max-height: 82dvh; overflow-y: auto;
+  padding: 16px max(16px, env(safe-area-inset-left, 0px)) calc(20px + env(safe-area-inset-bottom, 0px));
+  background: var(--ink); border-top: 1px solid var(--line); border-radius: 18px 18px 0 0;
+  animation: up .18s ease-out; }
+@keyframes up { from { transform: translateY(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #drawer { animation: none; } }
+@media (min-width: 700px) { #drawer { left: auto; width: 420px; top: 0; max-height: none; border-radius: 0; border-left: 1px solid var(--line); border-top: 0; } }
+#drawer h2 { margin: 22px 0 8px; font-size: 15px; font-weight: 600; }
+#drawer h2:first-of-type { margin-top: 4px; }
+#drawer label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 6px 0; font-size: 14px; }
+#drawer select { flex: 0 1 62%; min-width: 0; }
+#drawer .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+#drawer .dim, #about, #save-status { color: var(--dim); font-size: 13px; line-height: 1.45; }
+#about { margin: 6px 0 10px; }
+#about a { color: var(--accent); }
+#save-status { display: block; margin: 4px 0 8px; }
+#save-status[data-error="true"] { color: #ffb4a8; }
+.file { position: relative; display: inline-flex !important; align-items: center; margin: 0 !important; cursor: pointer; }
+.file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+#big { display: block; width: 100%; max-width: 320px; margin: 8px 0; image-rendering: pixelated; border-radius: 8px; }
+details { margin: 8px 0; }
+summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 14px; }
+#midiact { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--line); margin-right: 8px; }
+#midiact.on { background: var(--accent); }
+.sel { display: flex; align-items: center; flex: 0 1 62%; min-width: 0; }
+.sel select { flex: 1; }
+.done { width: 100%; margin-top: 18px; }
+</style>
+</head>
+<body>
+<div id="play">
+
+  <div class="deck-head">
+    <div class="who">
+      <h1 id="title">M-VAVE FM-1</h1>
+      <span id="status">Tap Start to boot</span>
+    </div>
+    <button type="button" id="fs" class="bar-btn" aria-label="Full screen" title="Full screen">⛶</button>
+    <button type="button" id="menu" class="bar-btn" aria-expanded="false" aria-controls="drawer">Menu</button>
+  </div>
+
+  <div id="perfwarn" role="alert" hidden>
+    <p id="perfwarn-text"></p>
+    <div class="acts">
+      <button type="button" id="perfwarn-fix"></button>
+      <button type="button" id="perfwarn-copy">Copy a report</button>
+      <button type="button" id="perfwarn-close" aria-label="Dismiss">✕</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <canvas id="panel" aria-label="FM-1 front panel"></canvas>
+    <button type="button" id="start">Start</button>
+  </div>
+
+  <div id="scrim" hidden></div>
+  <aside id="drawer" aria-label="Controls" hidden>
+    <h2>Sound</h2>
+    <label id="fwlabel">Firmware <select id="fw" aria-label="Firmware"></select></label>
+    <p id="about"></p>
+    <label>Speed <select id="mhz" aria-label="Emulated clock"></select></label>
+    <div class="row">
+      <label class="file">Open .fwsc <input type="file" id="open"></label>
+      <label class="file">DX7 bank <input type="file" id="bank"></label>
+      <span id="bankname" class="dim"></span>
+    </div>
+
+    <h2>Look</h2>
+    <label>Colour <select id="theme" aria-label="Panel color theme"></select></label>
+    <div class="view">
+      <label>Screen <select id="colours" aria-label="Screen colours"></select></label>
+      <div class="row">
+        <button type="button" id="bigscreen" aria-pressed="false">Big screen</button>
+        <button type="button" id="view3d" aria-pressed="false">3D</button>
+      </div>
+      <canvas id="big" width="240" height="240" hidden aria-label="The synth's screen, large"></canvas>
+    </div>
+
+    <h2>Your save</h2>
+    <span id="save-status" role="status" aria-live="polite">Start to restore saved settings</span>
+    <div class="row">
+      <button type="button" id="save-now">Save now</button>
+      <button type="button" id="export-save">Export</button>
+      <label class="file">Import <input type="file" id="import-save" accept=".json,.fm1save"></label>
+    </div>
+    <details>
+      <summary>More: versions, updates, reset</summary>
+      <div class="row">
+        <button type="button" id="browse-saves">Saved firmwares</button>
+        <select id="saved-versions" aria-label="Saved firmware versions"></select>
+        <button type="button" id="open-saved-version">Open it</button>
+        <button type="button" id="update-firmware">Check for updates</button>
+        <button type="button" id="reset-save">Reset saved flash</button>
+      </div>
+    </details>
+
+    <h2>MIDI</h2>
+    <label id="midiin">Input <span class="sel"><span id="midiact" aria-hidden="true"></span><select id="midi" aria-label="MIDI input"><option value="">off</option><option value="*">all inputs</option></select></span></label>
+    <label id="midichl">Channel <select id="midich" aria-label="MIDI channel"><option value="0">as sent</option></select></label>
+
+    <button type="button" id="close" class="done">Done</button>
+  </aside>
+
+  <!-- elements the emulator's main.js looks for; unused on this page -->
+  <div hidden aria-hidden="true">
+    <a id="fullpage" href="./">full page</a>
+    <button type="button" id="hero-play"></button><span id="hero-count"></span><span id="hero-community"></span>
+    <div id="wall"></div><input id="fwsearch"><span id="fwcount"></span><ul id="fwlist"></ul>
+  </div>
+</div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const drawer = $("drawer"), scrim = $("scrim"), menu = $("menu");
+function setDrawer(open) {
+  drawer.hidden = scrim.hidden = !open;
+  menu.setAttribute("aria-expanded", String(open));
+  (open ? drawer : menu).focus?.();
+}
+menu.addEventListener("click", () => setDrawer(drawer.hidden));
+scrim.addEventListener("click", () => setDrawer(false));
+$("close").addEventListener("click", () => setDrawer(false));
+addEventListener("keydown", (e) => { if (e.key === "Escape" && !drawer.hidden) setDrawer(false); });
+
+// full screen, and sideways where the browser allows it
+$("fs").addEventListener("click", async () => {
+  try {
+    if (document.fullscreenElement) { await document.exitFullscreen(); return; }
+    await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+    try { await screen.orientation.lock("landscape"); } catch { /* not allowed here: turn the phone by hand */ }
+  } catch { $("status").textContent = "This browser would not go full screen: use Add to Home screen instead"; }
+});
+if (!document.documentElement.requestFullscreen) $("fs").hidden = true;
+</script>
+<script type="module" src="main.js"></script>
+</body>
+</html>
